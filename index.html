@@ -389,11 +389,10 @@ function comparisonSelection(all, anchor, second, third){
   const C=third===''?null:(thirds.find(g=>g.key===third)||thirds[0]);
   return C?[A,B,C]:[A,B];
 }
-function comparisonWindow(selected, range, mode){
+function comparisonWindow(selected, range){
   const maps=selected.map(g=>new Map(g.days.map(d=>[d.day,d])));
   let dates=[...new Set(maps.flatMap(m=>[...m.keys()]))].sort();
   const latest=dates[dates.length-1];
-  if(mode!=='all') dates=dates.filter(day=>maps.every(m=>m.has(day)));
   // 같은 날짜 집합에 범위를 한 번 적용한다. 각자의 최근 N일을 따로 뽑지 않는다.
   if(range==='1'||range==='7'||range==='30') dates=dates.slice(-Number(range));
   else if(range==='month'&&latest){const month=monthKey(latest);dates=dates.filter(d=>monthKey(d)===month);}
@@ -427,27 +426,25 @@ function renderCompare(main){
   const selected=comparisonSelection(groups,state.scope,state.cmp,state.cmpThird);
   if(selected.length<2){main.innerHTML='<div class="card empty">비교할 다른 사용자의 자료가 없다 — 허용된 보고서가 올라오면 여기서 선택할 수 있다.</div>';return;}
   const [A,B,C]=selected;state.cmp=B.key;state.cmpThird=C?C.key:'';
-  const mode=state.cmpDates==='all'?'all':'common';
   const others=groups.filter(g=>g.person!==A.person),thirds=others.filter(g=>g.person!==B.person);
   const nameOf=g=>`${g.person} · ${md(g.first)}~${md(g.last)}${g.compareOnly?' · 비교만':''}`;
   const options=(list,key)=>list.map(g=>`<option value="${esc(g.key)}"${g.key===key?' selected':''}>${esc(nameOf(g))}</option>`).join('');
-  const {dates,maps,days}=comparisonWindow(selected,state.range,mode);
+  const {dates,maps,days}=comparisonWindow(selected,state.range);
   const names=selected.map(g=>g.person),caps=selected.map(g=>capitalOf(g)),stats=days.map(sum);
   const picked=`<div class="cmp-picks"><span class="small">기준 · ${esc(A.person)}</span>
     <label class="small">비교 1 <select id="cmpsel" aria-label="비교 사용자 1">${options(others,B.key)}</select></label>
     <label class="small">비교 2 <select id="cmpthird" aria-label="비교 사용자 2"${thirds.length?'':' disabled'}><option value=""${C?'':' selected'}>선택 안 함 · 2명 비교</option>${options(thirds,C?C.key:'')}</select></label>
-    <label class="small">날짜 <select id="cmpdates" aria-label="비교 날짜 기준"><option value="common"${mode==='common'?' selected':''}>공통 날짜</option><option value="all"${mode==='all'?' selected':''}>전체 날짜</option></select></label></div>`;
+    </div>`;
   const rangeText={all:'전체','30':'최근 30일','7':'최근 7일','1':'최근 1일',month:'이달'}[state.range];
-  const coverage=dates.length?`${ymd(dates[0])}~${ymd(dates[dates.length-1])} · ${dates.length}일`: '공통 날짜 없음';
+  const coverage=dates.length===1?ymd(dates[0]):dates.length?`${ymd(dates[0])}~${ymd(dates[dates.length-1])} · ${dates.length}일`:'보고서 없음';
   main.innerHTML=`<div class="card" id="cmphead"><div class="dayhead"><h2>${selected.length}명 비교</h2><span class="small">${selected.map((g,i)=>`<span style="color:${CMP_COLORS[i]}">${esc(g.person)}</span>`).join(' · ')}</span></div>${picked}
-    <div id="cmpcoverage" class="cmp-notice">${mode==='common'?'선택한 사용자 모두 자료가 있는 날짜':'한 명이라도 자료가 있는 날짜'} · ${rangeText} · ${coverage}</div>
+    <div id="cmpcoverage" class="cmp-notice">${rangeText} · ${coverage}</div>
     <div class="small">기준 사용자는 위에서 바꿀 수 있다. 운영자금은 사용자별 설정값을 쓴다.</div></div>`;
   document.getElementById('cmpsel').onchange=e=>{state.cmp=e.target.value;save();render();};
   document.getElementById('cmpthird').onchange=e=>{state.cmpThird=e.target.value;save();render();};
-  document.getElementById('cmpdates').onchange=e=>{state.cmpDates=e.target.value;save();render();};
-  if(!dates.length){main.insertAdjacentHTML('beforeend','<div class="card empty">선택한 사용자 모두에게 보고서가 있는 날짜가 없다. 날짜를 «전체 날짜»로 바꾸면 각자의 기록을 볼 수 있다.</div>');return;}
+  if(!dates.length)return;
   const counts=days.map(d=>d.length);
-  if(mode==='all'&&new Set(counts).size>1)document.getElementById('cmphead').insertAdjacentHTML('beforeend',`<div class="cmp-notice">자료 일수가 다름: ${names.map((name,i)=>`${esc(name)} ${counts[i]}일`).join(' · ')}. 누락은 0원으로 채우지 않으므로 누적 성과를 그대로 순위로 해석하지 않는다.</div>`);
+  if(new Set(counts).size>1)document.getElementById('cmphead').insertAdjacentHTML('beforeend',`<div class="cmp-notice">보고서가 있는 거래일 · ${names.map((name,i)=>`${esc(name)} ${counts[i]}일`).join(' · ')}</div>`);
   const tiles=stats.map((s,i)=>tileSet(s,caps[i]).map(t=>s.days?t:[t[0],'—','선택 날짜에 자료 없음']));
   const metrics=stats.map((s,i)=>[s.net,pctOf(s.net,caps[i]),pctOf(s.net,s.buy),s.days?s.net/s.days:null,s.trades,s.winRate,s.trades?s.net/s.trades:null,s.worst?s.worst.net:null].map(v=>s.days?v:null));
   const spreadFmt=(v,i)=>[1,2,5].includes(i)?`${v.toFixed(2)}%p`:i===4?`${n(v)}건`:wonPlain(v);
