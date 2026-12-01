@@ -487,6 +487,18 @@ function renderCompare(main){
 }
 
 // ── 하루 상세 ─────────────────────────────────────────────────────────────────
+function journalNews(news){
+  if(!news) return '';
+  const stamp=s=>esc(String(s||'').slice(5,19).replace('T',' '));
+  const phases=(news.phases||[]).map(p=>{
+    const items=p.items.map(i=>{
+      const title=/^https?:\/\//i.test(i.url)?`<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>`:esc(i.title);
+      return `<p>${esc(i.kind)} · ${esc(i.relation)}<br>${title}<br><small>발표 ${stamp(i.published)} · 기사 최초 확인 ${stamp(i.seen)} · 재료 최초 확인 ${stamp(i.first)} KST</small></p>`;
+    }).join('');
+    return `<details><summary>${esc(p.phase)} · ${n(p.count)}건${p.count>p.items.length?' (대표 3건)':''}</summary>${items}</details>`;
+  }).join('');
+  return `<div class="small"><b>뉴스 근거</b> · ${esc(news.status)}${phases}</div>`;
+}
 function renderDay(d){
   const box=$('#day');
   if(!d){ box.innerHTML = state.tab==='daily' ? '<div class="card empty">날짜를 누르면 그날의 거래·깔때기·매도 사유가 여기에 펼쳐진다.</div>' : ''; return; }
@@ -513,6 +525,7 @@ function renderDay(d){
       <div><span class="k">판 뒤</span>+30분 ${pct((r.after||{}).m30)} · +60분 ${pct((r.after||{}).m60)} · <b>${esc(r.afterMark||'')}</b></div>
       <div class="small"><span class="k">살 때</span>등락 ${pct((r.entry||{}).changeRate)} · 창 ${pct((r.entry||{}).windowReturnPct)} · 반등 ${pct((r.entry||{}).bounceFromLowPct)} · 강도 ${n((r.entry||{}).contractStrength)} · ${esc((r.entry||{}).marketRegime||'')}</div>
       <div class="small"><span class="k">잔량비</span>매도/매수 살 때 ${ratio((r.depth||{}).atBuy)} → 5분 ${ratio((r.depth||{}).m5)} → 10분 ${ratio((r.depth||{}).m10)} · 보유 중 평균 ${ratio((r.depth||{}).holdMean)}${r.idxHoldPct!=null?` · <span class="k">지수</span>보유 중 ${pct(r.idxHoldPct)}`:''}</div>
+      ${journalNews(r.news)}
     </div><div class="tchart" data-i="${i}"><div class="small empty">차트를 받는 중…</div></div></div>`).join('');
   // 재매매 추정(2026-09-17) — 거래별 유지/차단/매도 바뀜과 추정 순손익. 옛 집계본은 rp가 null.
   const rp=d.ruleReplay, rpT=(rp||{}).totals||{}, rpR=(rp||{}).rules||{};
